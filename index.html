@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Архитектура Возврата · Руководство бариста</title>
+<style>
+  :root{
+    --espresso:#0C0A09;
+    --graphite:#15110E;
+    --steel:#2A211B;
+    --grey:#6B5D52;
+    --silver:#A89684;
+    --cream:#F5F0E8;
+    --burn:#E27D60;
+    --gold:#C9A86A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--espresso);color:var(--cream);font-family:'Segoe UI','Arial',sans-serif;overflow:hidden;height:100vh;width:100vw}
+  
+  canvas{position:fixed;inset:0;z-index:0;opacity:.4;pointer-events:none}
+  .orb{position:fixed;border-radius:50%;filter:blur(100px);z-index:0;pointer-events:none;opacity:.12}
+  .o1{width:600px;height:600px;background:var(--burn);top:-200px;right:-100px;animation:float 20s infinite ease-in-out}
+  .o2{width:500px;height:500px;background:var(--gold);bottom:-150px;left:-100px;animation:float 25s infinite ease-in-out reverse}
+  @keyframes float{0%,100%{transform:translate(0,0)}50%{transform:translate(50px,30px)}}
+  
+  .vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 30%,rgba(12,10,9,.9) 100%)}
+  .progress{position:fixed;top:0;left:0;height:2px;background:linear-gradient(90deg,var(--burn),var(--gold));z-index:50;transition:width .6s cubic-bezier(.7,0,.3,1)}
+  .nav-dots{position:fixed;right:24px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:14px}
+  .nav-dots button{display:flex;align-items:center;gap:10px;background:none;border:none;cursor:pointer;color:rgba(245,240,232,.3);font-size:10px;letter-spacing:.15em;text-transform:uppercase;font-family:'Segoe UI',sans-serif;transition:color .3s;padding:4px}
+  .nav-dots button .dot{width:6px;height:6px;border-radius:50%;background:rgba(245,240,232,.2);transition:all .3s;flex-shrink:0}
+  .nav-dots button.active{color:var(--burn)}
+  .nav-dots button.active .dot{background:var(--burn);box-shadow:0 0 10px var(--burn);transform:scale(1.5)}
+  .nav-dots .lbl{opacity:0;transform:translateX(6px);transition:all .3s;white-space:nowrap}
+  .nav-dots button:hover .lbl,.nav-dots button.active .lbl{opacity:1;transform:translateX(0)}
+  
+  .arrows{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);z-index:40;display:flex;gap:20px;align-items:center}
+  .arrows button{width:44px;height:44px;border-radius:50%;border:1px solid var(--steel);background:rgba(21,17,14,.6);color:var(--silver);cursor:pointer;transition:all .3s;display:flex;align-items:center;justify-content:center}
+  .arrows button:hover:not(:disabled){border-color:var(--burn);color:var(--burn);transform:scale(1.08)}
+  .arrows button:disabled{opacity:.15;cursor:not-allowed}
+  .arrows .counter{font-size:14px;color:var(--gold);min-width:70px;text-align:center;font-style:italic}
+  
+  .deck{position:relative;width:100vw;height:100vh;z-index:2}
+  .slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:5vh 6vw;opacity:0;pointer-events:none;transform:translateY(30px);transition:opacity .7s cubic-bezier(.7,0,.3,1),transform .7s cubic-bezier(.7,0,.3,1)}
+  .slide.prev{transform:translateY(-30px);opacity:0}
+  .slide.active{opacity:1;pointer-events:auto;transform:translateY(0)}
+  .slide .rv{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+  .slide.active .rv{opacity:1;transform:translateY(0)}
+  .slide.active .rv:nth-child(1){transition-delay:.1s}
+  .slide.active .rv:nth-child(2){transition-delay:.22s}
+  .slide.active .rv:nth-child(3){transition-delay:.34s}
+  .slide.active .rv:nth-child(4){transition-delay:.46s}
+  .slide.active .rv:nth-child(5){transition-delay:.58s}
+  .slide.active .rv:nth-child(6){transition-delay:.70s}
+  .slide.active .rv:nth-child(7){transition-delay:.82s}
+  
+  .eyebrow{font-size:10px;letter-spacing:.35em;text-transform:uppercase;color:var(--burn);font-weight:600;margin-bottom:10px}
+  h1,h2,.hD{font-weight:700;line-height:.95;letter-spacing:-.02em}
+  .hD{font-size:clamp(44px,7vw,110px)}
+  .hI{font-style:italic;font-weight:300}
+  .sub{font-size:clamp(18px,3vw,36px)}
+  .silver{color:var(--silver)}
+  .gold{color:var(--gold)}
+  .burn{color:var(--burn)}
+  .grey{color:var(--grey)}
+  .cream{color:var(--cream)}
+  .ub{background:linear-gradient(90deg,var(--burn),var(--gold));background-size:100% 30%;background-repeat:no-repeat;background-position:0 85%;padding:0 3px}
+  
+  .card{background:linear-gradient(135deg,rgba(245,240,232,.03),rgba(245,240,232,.01));border:1px solid rgba(245,240,232,.06);border-radius:8px;transition:all .4s;padding:20px}
+  .card:hover{border-color:rgba(226,125,96,.4);background:linear-gradient(135deg,rgba(226,125,96,.05),rgba(245,240,232,.02));transform:translateY(-3px)}
+  .nt{font-style:italic;font-weight:300;color:var(--gold);font-size:12px;letter-spacing:.1em;margin-bottom:12px}
+  .bn{font-weight:900;color:var(--burn);line-height:.85;font-size:2rem}
+  .fw{display:flex;flex-wrap:wrap}
+  .aic{align-items:center}
+  .aifs{align-items:flex-start}
+  .jcsb{justify-content:space-between}
+  .jcc{justify-content:center}
+  .tac{text-align:center}
+  .gap4{gap:4px}
+  .gap6{gap:6px}
+  .gap8{gap:8px}
+  .gap10{gap:10px}
+  .gap12{gap:12px}
+  .gap16{gap:16px}
+  .gap20{gap:20px}
+  .gap24{gap:24px}
+  .gap32{gap:32px}
+  .gap40{gap:40px}
+  .mt8{margin-top:8px}
+  .mt12{margin-top:12px}
+  .mt16{margin-top:16px}
+  .mt20{margin-top:20px}
+  .mt24{margin-top:24px}
+  .mt32{margin-top:32px}
+  .mt40{margin-top:40px}
+  .mb4{margin-bottom:4px}
+  .mb8{margin-bottom:8px}
+  .mb12{margin-bottom:12px}
+  .mb16{margin-bottom:16px}
+  .mb20{margin-bottom:20px}
+  .mb24{margin-bottom:24px}
+  .mb32{margin-bottom:32px}
+  .mb40{margin-bottom:40px}
+  .px4{padding-left:4px;padding-right:4px}
+  .px8{padding-left:8px;padding-right:8px}
+  .px16{padding-left:16px;padding-right:16px}
+  .py4{padding-top:4px;padding-bottom:4px}
+  .py8{padding-top:8px;padding-bottom:8px}
+  .py16{padding-top:16px;padding-bottom:16px}
+  .p20{padding:20px}
+  .p24{padding:24px}
+  .p32{padding:32px}
+  .w-full{width:100%}
+  .max-w4xl{max-width:900px}
+  .max-w5xl{max-width:1000px}
+  .max-w6xl{max-width:1200px}
+  .flex{display:flex}
+  .fdc{flex-direction:column}
+  .grid{display:grid}
+  .g2{grid-template-columns:1fr 1fr}
+  .g3{grid-template-columns:1fr 1fr 1fr}
+  .g4{grid-template-columns:1fr 1fr 1fr 1fr}
+  .g122{grid-template-columns:5fr 7fr}
+  .ri{display:flex;gap:20px;padding:16px 0;border-bottom:1px solid rgba(245,240,232,.05)}
+  .ri:last-child{border-bottom:none}
+  .rm{font-style:italic;color:var(--burn);font-size:16px;min-width:30px;padding-top:4px}
+  .sc{display:grid;grid-template-columns:1fr auto 1.5fr;gap:20px;align-items:center;padding:18px 22px;border:1px solid rgba(245,240,232,.06);border-radius:8px;background:linear-gradient(135deg,rgba(21,17,14,.6),rgba(21,17,14,.3));transition:all .3s}
+  .sc:hover{border-color:rgba(226,125,96,.3);background:linear-gradient(135deg,rgba(226,125,96,.03),rgba(21,17,14,.5))}
+  .sc .tr{font-style:italic;font-size:18px}
+  .sc .ar{color:var(--burn);font-size:20px;opacity:.8}
+  .sc .rp{font-size:13px;line-height:1.6;color:var(--silver)}
+  .sc .rp b{color:var(--gold);font-weight:600}
+  .pb{color:#5C504A;text-decoration:line-through;text-decoration-color:var(--burn);font-style:italic;font-size:18px}
+  .pg{color:var(--gold);font-style:italic;font-size:18px}
+  .ci{display:flex;gap:12px;align-items:flex-start;padding:8px 0;font-size:13px;line-height:1.4;color:var(--silver)}
+  .cb{width:16px;height:16px;border:1px solid var(--steel);border-radius:3px;flex-shrink:0;margin-top:2px;transition:all .3s;display:flex;align-items:center;justify-content:center}
+  .cb::after{content:'';width:8px;height:8px;background:var(--burn);border-radius:1px;opacity:0;transition:opacity .3s}
+  .ci:hover .cb{border-color:var(--burn)}
+  .ci:hover .cb::after{opacity:1}
+  .ci:hover{color:var(--cream)}
+  .grd{position:absolute;inset:0;background-image:linear-gradient(rgba(245,240,232,.015) 1px,transparent 1px),linear-gradient(90deg,rgba(245,240,232,.015) 1px,transparent 1px);background-size:100px 100px;pointer-events:none}
+  .posr{position:relative}
+  .posa{position:absolute}
+  .mla{margin-left:auto}
+  .steam{position:absolute;width:2px;height:50px;background:linear-gradient(to top,transparent,var(--cream),transparent);border-radius:50%;filter:blur(1px);animation:stm 4s infinite ease-in-out;opacity:0}
+  @keyframes stm{0%{transform:translateY(0) scaleY(1);opacity:0}30%{opacity:.4}100%{transform:translateY(-100px) scaleY(1.5);opacity:0}}
+  .bl{border-left:2px solid}
+  .bld{border-color:var(--burn)}
+  .blg{border-color:var(--gold)}
+  .text-sm{font-size:13px}
+  .text-xs{font-size:12px}
+  .text-base{font-size:15px;line-height:1.6}
+  .text-lg{font-size:18px}
+  
+  @media(max-width:900px){
+    .g2,.g3,.g4,.g122{grid-template-columns:1fr}
+    .nav-dots{display:none}
+    .sc{grid-template-columns:1fr;gap:8px}
+    .sc .ar{transform:rotate(90deg);justify-self:start;text-align:left}
+  }
+</style>
+</head>
+<body>
+
+<div class="o1 orb"></div>
+<div class="o2 orb"></div>
+<canvas id="cv"></canvas>
+<div class="vignette"></div>
+<div class="progress" id="prog" style="width:10%"></div>
+
+<nav class="nav-dots" id="nd"></nav>
+
+<div class="arrows">
+  <button id="pb" aria-label="Назад">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <div class="counter"><span id="cn">01</span> <span style="opacity:.3">/</span> <span id="tn">09</span></div>
+  <button id="nb" aria-label="Вперёд">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+  </button>
+</div>
+
+<main class="deck" id="dk">
+
+<!-- 1 -->
+<section class="slide active">
+  <div class="grd"></div>
+  <div class="posr max-w6xl w-full">
+    <div class="posa" style="top:-40px;left:-20px">
+      <div class="posr">
+        <div class="steam" style="left:10px;animation-delay:0s"></div>
+        <div class="steam" style="left:20px;animation-delay:1s"></div>
+        <div class="steam" style="left:30px;animation-delay:2s"></div>
+        <svg width="48" height="40" viewBox="0 0 48 40" style="margin-top:46px"><path d="M4 8 L36 8 L34 28 Q34 36 24 36 Q14 36 14 28 Z" fill="none" stroke="#E27D60" stroke-width="1.5"/><path d="M36 12 Q44 12 44 20 Q44 28 36 28" fill="none" stroke="#E27D60" stroke-width="1.5"/></svg>
+      </div>
+    </div>
+    <div class="rv eyebrow">Внутреннее руководство · Концепция сервиса</div>
+    <h1 class="rv hD mb24" style="font-size:clamp(48px,7vw,120px)">Архитектура<br><span class="hI" style="font-weight:300;color:var(--silver)">возврата</span></h1>
+    <div class="rv grid g2 gap32 mt24 max-w4xl">
+      <div>
+        <div class="eyebrow" style="color:var(--grey);margin-bottom:6px">Манифест</div>
+        <p class="text-base silver">Кофейня — это не точка продаж кофе. Это агрегатор состояний. Люди приходят сюда за 15 минут перезагрузки между стрессами. Ваша задача — не сварить эспрессо, а <span class="ub">сварить правильное настроение</span>.</p>
+      </div>
+      <div style="border-left:1px solid var(--steel);padding-left:40px">
+        <div class="eyebrow" style="color:var(--grey);margin-bottom:6px">Для кого</div>
+        <p class="text-base silver">Это не инструкция для новичка. Это система координат для профессионала. То, как вы встречаете, говорите, решаете конфликты и провожаете — определяет, вернётся ли гость завтра.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 01 · Встреча</div>
+    <div class="rv flex fw aic jcsb gap20 mb32">
+      <h2 class="hD" style="font-size:clamp(40px,5.5vw,90px)">Эффект<br><span class="hI burn" style="font-weight:300">порога</span></h2>
+      <p class="text-lg" style="max-width:400px;color:var(--silver);font-style:italic">Гость принимает решение о лояльности к заведению в первые <span class="ub">7 секунд</span>, ещё до того, как сделает глоток.</p>
+    </div>
+    <div class="grid g4 gap16">
+      <div class="rv card"><div class="nt">01 · Контакт</div><div style="font-size:18px;margin-bottom:10px;color:var(--cream)">Взгляд раньше заказа</div><p class="text-sm grey">Когда дверь открывается, поймайте взгляд гостя. Короткий кивок: «Я вас заметил». Это снимает социальную тревогу очереди.</p></div>
+      <div class="rv card"><div class="nt">02 · Постура</div><div style="font-size:18px;margin-bottom:10px;color:var(--cream)">Открытая стойка</div><p class="text-sm grey">Руки на стойке, корпус наклонён к гостю. Телефон убран. Ваша поза транслирует: «Я здесь ради вас».</p></div>
+      <div class="rv card"><div class="nt">03 · Микромимика</div><div style="font-size:18px;margin-bottom:10px;color:var(--cream)">Искренняя теплота</div><p class="text-sm grey">Натянутая улыбка = угроза. Лёгкое поднятие бровей, спокойный взгляд, мягкий тембр. Искренность важнее актёрской игры.</p></div>
+      <div class="rv card"><div class="nt">04 · Калибровка</div><div style="font-size:18px;margin-bottom:10px;color:var(--cream)">Чтение темпа</div><p class="text-sm grey">Оцените гостя за 2 секунды. Адаптируйте темп под его состояние. Не тормозите суетливых, не торопите задумчивых.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 02 · Коммуникация</div>
+    <h2 class="rv hD mb8" style="font-size:clamp(40px,5.5vw,90px)">Алхимия<br><span class="hI gold" style="font-weight:300">диалога</span></h2>
+    <p class="rv text-lg mb24" style="max-width:600px;color:var(--silver);font-style:italic">Транзакция — мертвый конец. Разговор — петля, которая приведёт его обратно.</p>
+    <div class="grid g122 gap16">
+      <div class="rv">
+        <div class="card p20 mb12 bld" style="border-left:2px solid var(--burn)"><div style="font-size:18px;margin-bottom:6px;color:var(--cream)">Принцип открытых петель</div><p class="text-sm grey">Закрытый вопрос («Вам капучино?») убивает диалог. Открытый («Какой кофе обычно пьёте?») приглашает к рассказу.</p></div>
+        <div class="card p20 blg" style="border-left:2px solid var(--gold)"><div style="font-size:18px;margin-bottom:6px;color:var(--cream)">Зеркальное отражение</div><p class="text-sm grey">Повторяйте заказ вслух с деталями: «Флэт уайт на овсяном, на вы?». Гость слышит, что его поняли.</p></div>
+      </div>
+      <div class="rv">
+        <div class="ri"><span class="rm">i.</span><div><div style="font-size:16px;color:var(--cream)">Ненавязчивый апселл</div><p class="text-sm grey mt8">«К этому флэт уайту — миндальный кекс, только испекли». Рекомендация друга, не продавец.</p></div></div>
+        <div class="ri"><span class="rm">ii.</span><div><div style="font-size:16px;color:var(--cream)">Эффект имени</div><p class="text-sm grey mt8">«Алексей, ваш капучино готов» звучит иначе, чем «Капучино на вы!». Имя — сладостный звук.</p></div></div>
+        <div class="ri"><span class="rm">iii.</span><div><div style="font-size:16px;color:var(--cream)">Право на тишину</div><p class="text-sm grey mt8">Утренний гость хочет ритуала, не болтовни. Кивок, точное исполнение — лучшая коммуникация.</p></div></div>
+        <div class="ri"><span class="rm">iv.</span><div><div style="font-size:16px;color:var(--cream)">Якорение деталей</div><p class="text-sm grey mt8">«В прошлый раз вы брали без кофеина?». Вы запомнили не заказ — вы запомнили человека.</p></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 03 · Разрешение конфликтов</div>
+    <h2 class="rv hD mb8" style="font-size:clamp(38px,5vw,80px)">Навигация<br><span class="hI burn" style="font-weight:300">в шторме</span></h2>
+    <p class="rv text-lg mb20" style="max-width:500px;color:var(--silver);font-style:italic">Гнев гостя — крик о потере контроля. Верните ему безопасность, не пытайтесь победить в споре.</p>
+    <div class="rv sc"><div class="tr cream">«Кофе остыл»</div><div class="ar">→</div><div class="rp"><b>Техника признания.</b> «Простите. Сейчас переварю свежий, а пока — печенье за счёт заведения». Компенсация превышением ожиданий.</div></div>
+    <div class="rv sc"><div class="tr cream">«Слишком долго ждали»</div><div class="ar">→</div><div class="rp"><b>Валидация эмоции.</b> «Вы правы, очередь не по стандарту. Спасибо, что подождали. Ваш кофе за наш счёт».</div></div>
+    <div class="rv sc"><div class="tr cream">«Невкусно / Не то»</div><div class="ar">→</div><div class="rp"><b>Диагностика.</b> «Что именно: горечь, кислотность, текстура?» Превращаем претензию в техзадачу. Переделываем без раздражения.</div></div>
+    <div class="rv sc"><div class="tr cream">«Открытая агрессия»</div><div class="ar">→</div><div class="rp"><b>Депрессия темпа.</b> Снизьте голос, делайте паузы. Если не успокаивается — передайте менеджеру. Ваша психика важнее чека.</div></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 04 · Лояльность</div>
+    <h2 class="rv hD mb8" style="font-size:clamp(38px,5vw,85px)">Гравитация<br><span class="hI gold" style="font-weight:300">возврата</span></h2>
+    <p class="rv text-lg mb24" style="max-width:600px;color:var(--silver);font-style:italic">Лояльность не в карточках. Она в микро-моментах, которые гость не получит в автомате.</p>
+    <div class="grid g3 gap16">
+      <div class="rv card"><div class="bn" style="font-size:2rem">01</div><div style="font-size:16px;margin:10px 0;color:var(--cream)">Эффект эндаумента</div><p class="text-sm grey">Шоколадка к эспрессо стоит копейки — гость чувствует себя VIP. Вы вложили больше, чем он заплатил.</p></div>
+      <div class="rv card"><div class="bn" style="font-size:2rem">02</div><div style="font-size:16px;margin:10px 0;color:var(--cream)">Триггер ожидания</div><p class="text-sm grey">«На след. неделе дегустация эфиопского моносорта». Вы становитесь частью его планов.</p></div>
+      <div class="rv card"><div class="bn" style="font-size:2rem">03</div><div style="font-size:16px;margin:10px 0;color:var(--cream)">Персонализация</div><p class="text-sm grey">«Как обычно, флэт уайт? Может, сироп фундука?». Вы его личный бариста, не продавец.</p></div>
+      <div class="rv card"><div class="bn" style="font-size:2rem">04</div><div style="font-size:16px;margin:10px 0;color:var(--cream)">Ритуал прощания</div><p class="text-sm grey">«Будем ждать вас завтра, хорошего дня». Последний штрих закрепляет опыт в памяти.</p></div>
+      <div class="rv card"><div class="bn" style="font-size:2rem">05</div><div style="font-size:16px;margin:10px 0;color:var(--cream)">Мягкая лояльность</div><p class="text-sm grey">«У нас приложение — 6-я чашка в подарок, оформим?». Контекстно, не агрессивно.</p></div>
+      <div class="rv card"><div class="bn" style="font-size:2rem">06</div><div style="font-size:16px;margin:10px 0;color:var(--cream)">Малые детали</div><p class="text-sm grey">Имя на стакане, латте-арт, температура. Гость чувствует разницу между ремеслом и конвейером.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 05 · Психология языка</div>
+    <h2 class="rv hD mb8" style="font-size:clamp(34px,4.8vw,78px)">Фразы, из-за которых<br><span class="hI burn" style="font-weight:300">гость не вернется</span></h2>
+    <p class="rv text-lg mb24" style="color:var(--silver);font-style:italic">Каждое слово — мост или стена.</p>
+    <div class="grid g2 gap24 gap16">
+      <div class="rv flex fdc gap8"><div class="flex aic gap8 flex-wrap"><span class="pb">«Я не знаю»</span><span class="burn">→</span><span class="pg">«Уточню для вас прямо сейчас»</span></div><p class="text-xs grey">Первая обрывает связь. Вторая — инвестиция времени в запрос гостя.</p></div>
+      <div class="rv flex fdc gap8"><div class="flex aic gap8 flex-wrap"><span class="pb">«Такого у нас нет»</span><span class="burn">→</span><span class="pg">«Могу предложить вместо этого...»</span></div><p class="text-xs grey">Отказ демотивирует. Альтернатива — выбор вместо тупика.</p></div>
+      <div class="rv flex fdc gap8"><div class="flex aic gap8 flex-wrap"><span class="pb">«Подождите»</span><span class="burn">→</span><span class="pg">«Готовлю ~2 минуты, подскажите имя?»</span></div><p class="text-xs grey">Неопределённость = тревога. Точный тайминг + вопрос имени дают контроль.</p></div>
+      <div class="rv flex fdc gap8"><div class="flex aic gap8 flex-wrap"><span class="pb">«Это политика заведения»</span><span class="burn">→</span><span class="pg">«К сожалению, по-другому не выйдет, но...»</span></div><p class="text-xs grey">Личное сожаление человечит отказ, в отличие от бюрократии.</p></div>
+      <div class="rv flex fdc gap8"><div class="flex aic gap8 flex-wrap"><span class="pb">«Вообще-то правильно говорить...»</span><span class="burn">→</span><span class="pg">молча принимаем заказ</span></div><p class="text-xs grey">Снобизм убивает лояльность мгновенно. Не исправляйте произношение.</p></div>
+      <div class="rv flex fdc gap8"><div class="flex aic gap8 flex-wrap"><span class="pb">«Ну вы же сами заказали»</span><span class="burn">→</span><span class="pg">«Давайте переделаю под вас»</span></div><p class="text-xs grey">Обвинение — худший сценарий. Потеря 100 руб окупится десятью возвратами.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 06 · Контекст</div>
+    <h2 class="rv hD mb8" style="font-size:clamp(34px,4.8vw,76px)">Хронотип<br><span class="hI gold" style="font-weight:300">гостя</span></h2>
+    <p class="rv text-lg mb20" style="color:var(--silver);font-style:italic">Человек в 7:30 и в 18:00 — два разных гостя. Читайте состояние как экстракцию кофе.</p>
+    <div class="grid g4 gap12">
+      <div class="rv card tac"><div style="font-size:clamp(20px,2.5vw,32px);color:var(--cream);font-weight:700">07:30</div><div style="font-size:14px;margin:8px 0;color:var(--burn)">Утренний драйв</div><p class="text-xs grey">Зомбирован рутиной. Нужен точный ритуал без лишних слов. Тёплый кивок, кофе в руки — идеально.</p></div>
+      <div class="rv card tac"><div style="font-size:clamp(20px,2.5vw,32px);color:var(--cream);font-weight:700">11:00</div><div style="font-size:14px;margin:8px 0;color:var(--burn)">Дыхание дня</div><p class="text-xs grey">Выдохнул. Появилось время для разговора. Момент для апселла, новинок, десерта.</p></div>
+      <div class="rv card tac"><div style="font-size:clamp(20px,2.5vw,32px);color:var(--cream);font-weight:700">15:00</div><div style="font-size:14px;margin:8px 0;color:var(--burn)">Экспериментатор</div><p class="text-xs grey">Спад энергии. Ищет новизну. Идеально предложить дрип, альтернативу, рассказать историю зерна.</p></div>
+      <div class="rv card tac"><div style="font-size:clamp(20px,2.5vw,32px);color:var(--cream);font-weight:700">19:00</div><div style="font-size:14px;margin:8px 0;color:var(--burn)">Вечерний релакс</div><p class="text-xs grey">Хочет декомпрессии. Декаф, уют, мягкий свет. Не торопите забирать заказ.</p></div>
+    </div>
+    <div class="rv mt16 p20 bl" style="border-left:2px solid var(--burn);background:rgba(21,17,14,.4);border-radius:4px"><p class="text-sm" style="color:var(--silver);font-style:italic">«Читайте гостя как рецепт. Сначала — ингредиенты (вид, поза), потом — температура (настроение), потом — метод (как общаться). Ошибка в температуре убьёт даже идеальный кофе».</p></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="max-w6xl w-full">
+    <div class="rv eyebrow">Акт 07 · Профессионализм</div>
+    <h2 class="rv hD mb8" style="font-size:clamp(38px,5vw,82px)">Дисциплина<br><span class="hI burn" style="font-weight:300">смены</span></h2>
+    <p class="rv text-lg mb20" style="max-width:500px;color:var(--silver);font-style:italic">Хаос на станции считывается гостем подсознательно. Ритуал подготовки — основа сервиса.</p>
+    <div class="grid g2 gap20">
+      <div><div class="eyebrow gold" style="margin-bottom:12px">Открытие (Pre-shift)</div>
+        <div class="ci"><div class="cb"></div><span>Форма чистая, фартук выглажен, волосы убраны</span></div>
+        <div class="ci"><div class="cb"></div><span>Холостые проливы, проверка экстракции, веса, времени</span></div>
+        <div class="ci"><div class="cb"></div><span>Калибровка питчеров, температура молока (4°C)</span></div>
+        <div class="ci"><div class="cb"></div><span>Чистота групп: бэкфлаш, портафильтры без налёта</span></div>
+        <div class="ci"><div class="cb"></div><span>Загрузка стаканов, сиропов. Ничто не кончится в час пик</span></div>
+        <div class="ci"><div class="cb"></div><span>Музыка фоном 60-65 дБ</span></div>
+      </div>
+      <div><div class="eyebrow gold" style="margin-bottom:12px">Во время и закрытие</div>
+        <div class="ci"><div class="cb"></div><span>Стойка протирается за 30 сек после выдачи</span></div>
+        <div class="ci"><div class="cb"></div><span>Рожок продувается после КАЖДОГО питчера</span></div>
+        <div class="ci"><div class="cb"></div><span>Темперер в холодильнике проверяется каждые 2 часа</span></div>
+        <div class="ci"><div class="cb"></div><span>Смена воды в бойлере, очистка льдогенератора</span></div>
+        <div class="ci"><div class="cb"></div><span>Глубокая очистка кофемолки</span></div>
+        <div class="ci"><div class="cb"></div><span>Финальный бэкфлаш с химией, чистка душек</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="grd"></div>
+  <div class="max-w5xl tac posr">
+    <div class="rv eyebrow">Эпилог · Напутствие</div>
+    <blockquote class="rv hD" style="font-size:clamp(36px,5vw,76px);line-height:1.02">
+      <span class="cream">Ты — не человек</span><br>
+      <span class="hI" style="font-weight:300;color:var(--silver)">за стойкой.</span><br>
+      <span class="cream">Ты — архитектор</span> <span class="ub">возврата.</span><br>
+      <span class="hI" style="font-weight:300;color:var(--burn)">То, ради чего они вернутся завтра.</span>
+    </blockquote>
+    <div class="rv mt32 flex fdc aic gap16">
+      <div class="flex aic gap12" style="color:var(--grey);font-size:13px">
+        <span style="width:40px;height:1px;background:var(--burn)"></span>
+        <span style="font-style:italic">Шеф-бариста · Конец руководства</span>
+        <span style="width:40px;height:1px;background:var(--burn)"></span>
+      </div>
+      <p class="text-base silver" style="max-width:500px;font-style:italic">Технологию можно выучить за неделю. Состояние формируется годами. Инвестируйте в людей как в зерно.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+(function(){
+  var cv = document.getElementById('cv'), cx = cv.getContext('2d'), W, H, p = [];
+  function rs(){ W = cv.width = innerWidth; H = cv.height = innerHeight; }
+  rs(); addEventListener('resize', rs);
+  function Pt(){ this.x = Math.random()*W; this.y = Math.random()*H; this.r = 1+Math.random()*2; this.vx = (Math.random()-.5)*0.2; this.vy = (Math.random()-.5)*0.2; this.a = 0.1+Math.random()*0.4; this.c = Math.random()>0.7?'226,125,96':'201,168,106'; }
+  Pt.prototype.upd = function(){ this.x+=this.vx; this.y+=this.vy; if(this.x<0||this.x>W)this.vx*=-1; if(this.y<0||this.y>H)this.vy*=-1; };
+  Pt.prototype.drw = function(){ cx.beginPath(); cx.arc(this.x,this.y,this.r,0,Math.PI*2); cx.fillStyle='rgba('+this.c+','+this.a+')'; cx.fill(); };
+  for(var i=0;i<80;i++)p.push(new Pt());
+  function an(){ cx.clearRect(0,0,W,H); for(var i=0;i<p.length;i++){p[i].upd();p[i].drw()} requestAnimationFrame(an); }
+  an();
+
+  var s = document.querySelectorAll('.slide'), ttl = s.length, cur = 0;
+  document.getElementById('tn').textContent = String(ttl).padStart(2,'0');
+  var titles = ['Пролог','Встреча','Диалог','Шторм','Возврат','Язык','Контекст','Дисциплина','Эпилог'];
+  var nd = document.getElementById('nd');
+  for(var i=0;i<titles.length;i++){
+    var b = document.createElement('button');
+    b.innerHTML = '<span class="dot"></span><span class="lbl">'+titles[i]+'</span>';
+    if(i===0)b.classList.add('active');
+    (function(j){ b.addEventListener('click',function(){ go(j); }); })(i);
+    nd.appendChild(b);
+  }
+  function up(){
+    for(var i=0;i<s.length;i++){ s[i].classList.remove('active','prev'); if(i===cur)s[i].classList.add('active'); else if(i<cur)s[i].classList.add('prev'); }
+    var dots = document.querySelectorAll('.nav-dots button');
+    for(var i=0;i<dots.length;i++)dots[i].classList.toggle('active',i===cur);
+    document.getElementById('cn').textContent = String(cur+1).padStart(2,'0');
+    document.getElementById('prog').style.width = ((cur+1)/ttl*100)+'%';
+    document.getElementById('pb').disabled = cur===0;
+    document.getElementById('nb').disabled = cur===ttl-1;
+  }
+  function go(i){ cur = Math.max(0,Math.min(ttl-1,i)); up(); }
+  function nx(){ go(cur+1); }
+  function pv(){ go(cur-1); }
+  document.getElementById('nb').addEventListener('click',nx);
+  document.getElementById('pb').addEventListener('click',pv);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown'){e.preventDefault();nx();}
+    if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();pv();}
+    if(e.key==='Home')go(0);
+    if(e.key==='End')go(ttl-1);
+  });
+  var ts=null;
+  document.addEventListener('touchstart',function(e){ts=e.touches[0].clientX;});
+  document.addEventListener('touchend',function(e){if(ts===null)return;var dx=e.changedTouches[0].clientX-ts;if(Math.abs(dx)>50){if(dx<0)nx();else pv()}ts=null;});
+  var wl=false;
+  document.addEventListener('wheel',function(e){if(wl)return;if(Math.abs(e.deltaY)<20&&Math.abs(e.deltaX)<20)return;wl=true;setTimeout(function(){wl=false},700);if(e.deltaY>0||e.deltaX>0)nx();else pv();},{passive:true});
+  up();
+})();
+</script>
+</body>
+</html>
