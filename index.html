@@ -153,8 +153,13 @@
   .text-lg{font-size:18px}
   
   @media(max-width:900px){
-    .g2,.g3,.g4,.g122{grid-template-columns:1fr}
+    html,body{overflow-y:auto;height:auto}
+    .slide{position:relative;inset:auto;min-height:100vh;height:auto;padding:12vh 5vw 10vh;transform:none!important;opacity:1!important;pointer-events:auto!important}
+    .slide.prev{display:none}
+    .slide .rv{opacity:1!important;transform:none!important}
     .nav-dots{display:none}
+    .arrows{position:fixed;z-index:50}
+    .g2,.g3,.g4,.g122{grid-template-columns:1fr}
     .sc{grid-template-columns:1fr;gap:8px}
     .sc .ar{transform:rotate(90deg);justify-self:start;text-align:left}
   }
