@@ -153,10 +153,8 @@
   .text-lg{font-size:18px}
   
   @media(max-width:900px){
-    html,body{overflow-y:auto;height:auto}
-    .slide{position:relative;inset:auto;min-height:100vh;height:auto;padding:12vh 5vw 10vh;transform:none!important;opacity:1!important;pointer-events:auto!important}
-    .slide.prev{display:none}
-    .slide .rv{opacity:1!important;transform:none!important}
+    .slide{padding:6vh 5vw 16vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+    .slide .rv{transition-delay:0s!important}
     .nav-dots{display:none}
     .arrows{position:fixed;z-index:50}
     .g2,.g3,.g4,.g122{grid-template-columns:1fr}
